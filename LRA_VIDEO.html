@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>単一LRAの振動移動 — しくみ動画</title>
+<style>
+  :root{
+    --ink:#10151c;
+    --paper:#f3efe6;
+    --panel:#0d1219;
+    --panel2:#141c26;
+    --line:#26303d;
+    --muted:#8a98a8;
+    --soft:#c9d3de;
+    --blue:#2f6bff;   /* 前 front */
+    --red:#e23b3b;    /* 後 back  */
+    --pink:#f25fa6;   /* 左 left  */
+    --green:#1fae5a;  /* 右 right */
+    --amber:#f0a020;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:
+      radial-gradient(1200px 600px at 20% -10%, #1a2530 0%, transparent 60%),
+      linear-gradient(180deg,#0a0e13 0%, #0b1118 100%);
+    color:var(--soft);
+    font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    min-height:100vh;
+    padding:18px 14px 40px;
+  }
+  .wrap{max-width:760px;margin:0 auto;}
+
+  header{margin-bottom:14px;}
+  .eyebrow{
+    font:600 11px/1.4 ui-monospace,Menlo,monospace;
+    letter-spacing:.18em;color:var(--amber);text-transform:uppercase;margin-bottom:8px;
+  }
+  h1{
+    margin:0;font-size:21px;line-height:1.3;font-weight:800;color:#fff;letter-spacing:.01em;
+  }
+  h1 .accent{color:var(--amber);}
+  .sub{margin:7px 0 0;font-size:12.5px;color:var(--muted);line-height:1.55;}
+
+  /* tabs */
+  .tabs{display:flex;gap:6px;margin:16px 0 12px;background:var(--panel);
+    border:1px solid var(--line);border-radius:13px;padding:5px;}
+  .tab{flex:1;border:0;background:transparent;color:var(--muted);
+    font:700 13.5px/1 inherit;padding:12px 8px;border-radius:9px;cursor:pointer;
+    transition:.18s;display:flex;flex-direction:column;align-items:center;gap:3px;}
+  .tab small{font:500 10px/1 ui-monospace,monospace;letter-spacing:.04em;opacity:.8;}
+  .tab.on{background:linear-gradient(180deg,#243140,#1a232f);color:#fff;
+    box-shadow:0 1px 0 #34465a inset, 0 6px 14px -8px #000;}
+
+  .stage{
+    background:linear-gradient(180deg,#0e141c,#0b1016);
+    border:1px solid var(--line);border-radius:16px;overflow:hidden;
+    box-shadow:0 18px 40px -24px #000;
+  }
+  canvas{display:block;width:100%;}
+  #mech{height:300px;}
+  #wave{height:86px;border-top:1px solid var(--line);background:#0a0f15;}
+
+  .readout{
+    display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);
+    border-top:1px solid var(--line);
+  }
+  .cell{background:#0c1219;padding:9px 10px;}
+  .cell .k{font:600 9.5px/1 ui-monospace,monospace;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;}
+  .cell .v{font:700 15px/1.2 ui-monospace,monospace;color:#fff;margin-top:4px;}
+  .cell .v.small{font-size:12.5px;}
+  #phaseDot{display:inline-block;width:8px;height:8px;border-radius:50%;
+    background:var(--amber);margin-right:6px;vertical-align:middle;}
+
+  /* controls */
+  .dirs{display:grid;gap:8px;margin:14px 0 0;}
+  .dirs.one{grid-template-columns:1fr 1fr;}
+  .dirs.two{grid-template-columns:repeat(4,1fr);}
+  .dirbtn{border:1px solid var(--line);background:var(--panel2);color:var(--soft);
+    border-radius:11px;padding:13px 6px;cursor:pointer;font:700 14px/1 inherit;
+    display:flex;flex-direction:column;align-items:center;gap:5px;transition:.15s;}
+  .dirbtn small{font:600 9.5px/1 ui-monospace,monospace;color:var(--muted);letter-spacing:.03em;}
+  .dirbtn .sw{width:20px;height:4px;border-radius:3px;background:var(--muted);}
+  .dirbtn.on{color:#fff;border-color:transparent;transform:translateY(-1px);
+    box-shadow:0 8px 18px -10px #000;}
+  .dirbtn.on small{color:rgba(255,255,255,.85);}
+
+  .transport{display:flex;align-items:center;gap:10px;margin-top:12px;
+    background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 11px;}
+  .play{border:0;background:var(--amber);color:#1a1206;width:42px;height:42px;border-radius:11px;
+    cursor:pointer;font-size:17px;font-weight:800;flex:0 0 auto;display:grid;place-items:center;}
+  .play.paused{background:#2bd07a;color:#06200f;}
+  .reset{border:1px solid var(--line);background:transparent;color:var(--soft);
+    height:42px;padding:0 14px;border-radius:11px;cursor:pointer;font:600 12.5px/1 inherit;flex:0 0 auto;}
+  .speed{flex:1;display:flex;align-items:center;gap:9px;}
+  .speed label{font:600 10px/1 ui-monospace,monospace;color:var(--muted);letter-spacing:.06em;}
+  input[type=range]{flex:1;accent-color:var(--amber);height:24px;}
+
+  .note{margin-top:14px;background:rgba(20,28,38,.55);border:1px solid var(--line);
+    border-radius:12px;padding:13px 14px;font-size:12.5px;line-height:1.7;color:#b7c3d0;}
+  .note b{color:#fff;font-weight:700;}
+  .note .tag{display:inline-block;font:700 10px/1 ui-monospace,monospace;padding:3px 6px;border-radius:5px;
+    margin:0 2px;vertical-align:middle;}
+  .tag.slip{background:rgba(240,160,32,.16);color:var(--amber);}
+  .tag.stick{background:rgba(150,165,180,.16);color:#aab6c3;}
+  .foot{margin-top:14px;text-align:center;font:500 11px/1.5 ui-monospace,monospace;color:#55626f;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">ROBOMECH 2026 · 2P2-F03</div>
+    <h1>単一LRAの<span class="accent">非対称振動</span>で動くしくみ</h1>
+    <p class="sub">中の質量(磁石)を「速く・ゆっくり」非対称に振ると、床との摩擦の差で機体がじわじわ進みます。中身の動きと正味の移動を同時に見てください。<br><span style="color:#6c7886">※実際は数十Hzの高速振動。ここでは大きく減速して表示しています。</span></p>
+  </header>
+
+  <div class="tabs">
+    <button class="tab on" data-mode="1dof">1自由度<small>標準LRA · 直線移動</small></button>
+    <button class="tab" data-mode="2dof">2自由度<small>ハプティックリアクタ · 4方向</small></button>
+  </div>
+
+  <div class="stage">
+    <canvas id="mech"></canvas>
+    <canvas id="wave"></canvas>
+    <div class="readout">
+      <div class="cell"><div class="k">フェーズ</div><div class="v small"><span id="phaseDot"></span><span id="phaseTxt">滑り</span></div></div>
+      <div class="cell"><div class="k">駆動 / 共振</div><div class="v small" id="freqTxt">— Hz</div></div>
+      <div class="cell"><div class="k">移動方向 / 量</div><div class="v small" id="dirTxt">—</div></div>
+    </div>
+  </div>
+
+  <div id="dirs1" class="dirs one">
+    <button class="dirbtn on" data-dir="L"><span class="sw" style="background:var(--amber)"></span>正の非対称波形<small>→ 左へ移動</small></button>
+    <button class="dirbtn" data-dir="R"><span class="sw" style="background:var(--amber)"></span>負の非対称波形<small>→ 右へ移動</small></button>
+  </div>
+
+  <div id="dirs2" class="dirs two" style="display:none">
+    <button class="dirbtn on" data-dir="F"><span class="sw" style="background:var(--blue)"></span>前<small>94Hz</small></button>
+    <button class="dirbtn" data-dir="B"><span class="sw" style="background:var(--red)"></span>後<small>94Hz</small></button>
+    <button class="dirbtn" data-dir="Lt"><span class="sw" style="background:var(--pink)"></span>左<small>40Hz</small></button>
+    <button class="dirbtn" data-dir="Rt"><span class="sw" style="background:var(--green)"></span>右<small>40Hz</small></button>
+  </div>
+
+  <div class="transport">
+    <button id="play" class="play" aria-label="再生/一時停止">⏸</button>
+    <button id="reset" class="reset">リセット</button>
+    <div class="speed">
+      <label>SPEED</label>
+      <input id="speed" type="range" min="0.2" max="2.2" step="0.1" value="1" />
+    </div>
+  </div>
+
+  <div class="note" id="note"></div>
+  <div class="foot">drag the waveform speed · tap a direction to switch</div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  const C = {blue:"#2f6bff",red:"#e23b3b",pink:"#f25fa6",green:"#1fae5a",amber:"#f0a020"};
+  const mech = document.getElementById("mech");
+  const wave = document.getElementById("wave");
+  const mctx = mech.getContext("2d");
+  const wctx = wave.getContext("2d");
+
+  // ---- config per direction ----
+  // axis: 'x' horizontal, 'y' vertical(front-back, screen up=front)
+  // sign: propulsion sense ; step: relative speed
+  const DIR = {
+    L : {label:"左", color:C.amber, axis:"x", sign:-1, step:0.85, drive:"—",   res:"—",     mode:"1dof"},
+    R : {label:"右", color:C.amber, axis:"x", sign:+1, step:0.85, drive:"—",   res:"—",     mode:"1dof"},
+    F : {label:"前", color:C.blue,  axis:"y", sign:-1, step:1.00, drive:"94 Hz", res:"320 Hz", mode:"2dof"},
+    B : {label:"後", color:C.red,   axis:"y", sign:+1, step:1.00, drive:"94 Hz", res:"320 Hz", mode:"2dof"},
+    Lt: {label:"左", color:C.pink,  axis:"x", sign:-1, step:0.46, drive:"40 Hz", res:"160 Hz", mode:"2dof"},
+    Rt: {label:"右", color:C.green, axis:"x", sign:+1, step:0.46, drive:"40 Hz", res:"160 Hz", mode:"2dof"},
+  };
+
+  let state = {
+    mode:"1dof", dir:"L",
+    playing:true, speed:1,
+    cyclePhase:0,      // 0..1 within one vibration cycle
+    travel:0,          // accumulated net travel (units)
+    last:0,
+  };
+
+  const FAST = 0.18;   // fraction of cycle that is the "fast / slip" stroke
+  const BASE_RATE = 1.05; // cycles per second at speed 1
+
+  // asymmetric mass displacement, normalized -1..1, s = polarity sense (+1/-1)
+  function massOffset(p, s){
+    if(p < FAST){
+      const u = p/FAST;
+      const e = 1 - Math.pow(1-u, 3);      // whip out fast, settle
+      return s * (-1 + 2*e);
+    } else {
+      const u = (p-FAST)/(1-FAST);
+      return s * (1 - 2*u);                // slow linear return
+    }
+  }
+  // applied voltage shape (for waveform panel), clearly asymmetric
+  function voltage(p, s){
+    if(p < FAST){
+      return s * Math.sin(Math.PI*(p/FAST));            // tall narrow lobe
+    } else {
+      return s * -0.32 * Math.sin(Math.PI*((p-FAST)/(1-FAST))); // gentle wide opposite
+    }
+  }
+  const isSlip = p => p < FAST;
+
+  // ---------- HiDPI sizing ----------
+  function fit(cv){
+    const r = cv.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio||1, 2.5);
+    cv.width = Math.round(r.width*dpr);
+    cv.height = Math.round(r.height*dpr);
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    cv._w = r.width; cv._h = r.height;
+  }
+  function fitAll(){ fit(mech); fit(wave); }
+  window.addEventListener("resize", fitAll);
+
+  // ---------- drawing helpers ----------
+  function roundRect(ctx,x,y,w,h,r){
+    ctx.beginPath();
+    ctx.moveTo(x+r,y);
+    ctx.arcTo(x+w,y,x+w,y+h,r);
+    ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r);
+    ctx.arcTo(x,y,x+w,y,r);
+    ctx.closePath();
+  }
+  function spring(ctx,x1,y1,x2,y2,coils,amp){
+    const dx=x2-x1, dy=y2-y1, len=Math.hypot(dx,dy);
+    const ux=dx/len, uy=dy/len, px=-uy, py=ux;
+    const pad=len*0.16;
+    ctx.beginPath(); ctx.moveTo(x1,y1);
+    const sx=x1+ux*pad, sy=y1+uy*pad, ex=x2-ux*pad, ey=y2-uy*pad;
+    ctx.lineTo(sx,sy);
+    const n=coils*2;
+    for(let i=1;i<n;i++){
+      const t=i/n, side=(i%2===0)?1:-1;
+      ctx.lineTo(sx+(ex-sx)*t+px*amp*side, sy+(ey-sy)*t+py*amp*side);
+    }
+    ctx.lineTo(ex,ey); ctx.lineTo(x2,y2);
+    ctx.stroke();
+  }
+
+  // ===================== 1-DOF : side view =====================
+  function drawSide(W,H,d){
+    const ctx=mctx;
+    const floorY=H*0.74;
+    // ground (felt+paper) with scrolling ticks
+    ctx.fillStyle="#0a0f15"; ctx.fillRect(0,floorY,W,H-floorY);
+    ctx.fillStyle="rgba(255,255,255,.025)";
+    ctx.fillRect(0,floorY,W,H-floorY);
+    ctx.strokeStyle="#222d3a"; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(0,floorY); ctx.lineTo(W,floorY); ctx.stroke();
+    const sp=34, off=((state.travel*d.sign*-26)%sp+sp)%sp;
+    ctx.strokeStyle="rgba(120,140,160,.28)";
+    for(let x=-sp;x<W+sp;x+=sp){
+      const xx=x+off;
+      ctx.beginPath(); ctx.moveTo(xx,floorY); ctx.lineTo(xx-7,floorY+11); ctx.stroke();
+    }
+    ctx.fillStyle="#3a4757"; ctx.font="10px ui-monospace,monospace";
+    ctx.fillText("床 (フェルト＋紙)", 12, H-9);
+
+    // module body (kept centered; ground scrolls)
+    const bw=W*0.34, bh=H*0.40, bx=W*0.5-bw/2, by=floorY-bh;
+    const off1 = massOffset(state.cyclePhase, d.sign);
+    // body micro-slip jitter during slip phase for life
+    const jitter = isSlip(state.cyclePhase) ? d.sign*-3*(1-state.cyclePhase/FAST) : 0;
+    ctx.save(); ctx.translate(jitter,0);
+    // shell
+    ctx.fillStyle="#1a2330"; roundRect(ctx,bx,by,bw,bh,12); ctx.fill();
+    ctx.strokeStyle="#33465a"; ctx.lineWidth=1.4; ctx.stroke();
+    // coil bobbin (two walls + winding hatch)
+    const cy=by+bh*0.5, cinX=bx+bw*0.16, cinW=bw*0.68, ch=bh*0.46;
+    ctx.fillStyle="#0d141d"; roundRect(ctx,cinX,cy-ch/2,cinW,ch,7); ctx.fill();
+    ctx.strokeStyle="rgba(240,160,32,.55)"; ctx.lineWidth=1.2;
+    for(let i=0;i<9;i++){const lx=cinX+6+i*((cinW-12)/8);
+      ctx.beginPath();ctx.moveTo(lx,cy-ch/2+4);ctx.lineTo(lx,cy+ch/2-4);ctx.stroke();}
+    // springs to a moving magnet
+    const span=cinW*0.30;                 // magnet travel range
+    const mx=bx+bw*0.5+off1*span, mw=bw*0.20, mh=ch*0.78;
+    ctx.strokeStyle="#7f8ea0"; ctx.lineWidth=1.6;
+    spring(ctx,cinX+5,cy,mx-mw/2,cy,5,4.5);
+    spring(ctx,cinX+cinW-5,cy,mx+mw/2,cy,5,4.5);
+    // magnet (mass)
+    const grd=ctx.createLinearGradient(mx-mw/2,0,mx+mw/2,0);
+    grd.addColorStop(0,"#e9eef4"); grd.addColorStop(.5,"#aab6c4"); grd.addColorStop(1,"#7c8a99");
+    ctx.fillStyle=grd; roundRect(ctx,mx-mw/2,cy-mh/2,mw,mh,4); ctx.fill();
+    ctx.strokeStyle="#5a6878"; ctx.lineWidth=1; ctx.stroke();
+    ctx.restore();
+
+    // labels with leader lines
+    ctx.fillStyle="#8fa0b2"; ctx.font="11px ui-monospace,monospace";
+    ctx.fillText("コイル", bx+bw+10, cy-ch/2+2);
+    ctx.fillText("磁石(質量)", bx+bw+10, cy+4);
+    ctx.fillText("バネ", bx+bw+10, cy+ch/2+2);
+    ctx.strokeStyle="rgba(143,160,178,.4)"; ctx.lineWidth=1;
+    [[cinX+10,cy-ch/2+3, bx+bw+8,cy-ch/2-2],
+     [mx,cy, bx+bw+8,cy+1],
+     [cinX+5,cy, bx+bw+8,cy+ch/2-1]].forEach(l=>{
+       ctx.beginPath();ctx.moveTo(l[0],l[1]);ctx.lineTo(l[2],l[3]);ctx.stroke();});
+
+    // direction arrow + net travel marker above
+    const ay=by-22, dirSign=d.sign; // L: sign -1 -> arrow left
+    ctx.strokeStyle=d.color; ctx.fillStyle=d.color; ctx.lineWidth=3;
+    const ax0=W*0.5, alen=Math.min(70, 18+state.travel*0.4);
+    ctx.beginPath(); ctx.moveTo(ax0,ay); ctx.lineTo(ax0+dirSign*alen,ay); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(ax0+dirSign*alen,ay);
+    ctx.lineTo(ax0+dirSign*(alen-9),ay-5);
+    ctx.lineTo(ax0+dirSign*(alen-9),ay+5); ctx.closePath(); ctx.fill();
+    ctx.fillStyle=d.color; ctx.font="bold 12px ui-monospace,monospace";
+    ctx.textAlign = dirSign<0?"right":"left";
+    ctx.fillText(d.label+"へ", ax0+dirSign*(alen+8), ay+4);
+    ctx.textAlign="left";
+
+    // view tag
+    tag(ctx,"側面図",10,16);
+  }
+
+  // ===================== 2-DOF : top view =====================
+  function drawTop(W,H,d){
+    const ctx=mctx;
+    // scrolling grid (module centered, world scrolls opposite to motion)
+    ctx.fillStyle="#0a0f15"; ctx.fillRect(0,0,W,H);
+    const g=30;
+    let tx=0,ty=0;
+    if(d.axis==="x") tx = state.travel*d.sign*-22;
+    else ty = state.travel*d.sign*22; // screen-down positive; front(sign -1)->world down
+    const ox=((tx%g)+g)%g, oy=((ty%g)+g)%g;
+    ctx.strokeStyle="rgba(120,140,160,.12)"; ctx.lineWidth=1;
+    for(let x=-g+ox;x<W+g;x+=g){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+    for(let y=-g+oy;y<H+g;y+=g){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+
+    const cx=W*0.5, cy=H*0.52;
+
+    // travel trail (behind module)
+    const tlen=Math.min(state.travel*1.6, Math.max(W,H));
+    let bx=0,by=0;
+    if(d.axis==="x"){ bx = -d.sign*tlen; } else { by = d.sign*tlen; }
+    ctx.strokeStyle=d.color; ctx.globalAlpha=.5; ctx.lineWidth=5; ctx.lineCap="round";
+    ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(cx+bx,cy+by); ctx.stroke();
+    ctx.globalAlpha=1;
+
+    // module square (top view)
+    const s=Math.min(W,H)*0.34;
+    const off1=massOffset(state.cyclePhase,d.sign)*s*0.26;
+    ctx.save(); ctx.translate(cx,cy);
+    ctx.fillStyle="#19222f"; roundRect(ctx,-s/2,-s/2,s,s,12); ctx.fill();
+    ctx.strokeStyle="#33465a"; ctx.lineWidth=1.4; ctx.stroke();
+
+    // orthogonal spring axes; active one bright
+    const axX = d.axis==="x";
+    ctx.lineWidth=1.6;
+    // x axis springs
+    ctx.strokeStyle = axX ? "#9fb0c2" : "rgba(120,135,150,.30)";
+    const mxo = axX?off1:0, myo = axX?0:off1;
+    spring(ctx,-s*0.40,0, mxo - s*0.11, myo, 4,4);
+    spring(ctx, s*0.40,0, mxo + s*0.11, myo, 4,4);
+    // y axis springs
+    ctx.strokeStyle = !axX ? "#9fb0c2" : "rgba(120,135,150,.30)";
+    spring(ctx,0,-s*0.40, mxo, myo - s*0.11, 4,4);
+    spring(ctx,0, s*0.40, mxo, myo + s*0.11, 4,4);
+
+    // magnet/mass
+    const mr=s*0.11;
+    const grd=ctx.createRadialGradient(mxo-3,myo-3,1,mxo,myo,mr*1.4);
+    grd.addColorStop(0,"#eef2f7"); grd.addColorStop(1,"#8b98a6");
+    ctx.fillStyle=grd; ctx.beginPath(); ctx.arc(mxo,myo,mr,0,7); ctx.fill();
+    ctx.strokeStyle="#5a6878"; ctx.lineWidth=1; ctx.stroke();
+
+    // markers (大→小 = 前方向). small marker toward "front" (screen up)
+    ctx.fillStyle="#cfd9e3"; ctx.beginPath(); ctx.arc(0,-s*0.18,5.5,0,7); ctx.fill(); // 大
+    ctx.fillStyle=C.blue;   ctx.beginPath(); ctx.arc(0,-s*0.34,3.4,0,7); ctx.fill(); // 小(前)
+    ctx.fillStyle="rgba(180,195,210,.7)"; ctx.font="9px ui-monospace,monospace";
+    ctx.textAlign="center"; ctx.fillText("前", 0, -s*0.34-7); ctx.textAlign="left";
+    ctx.restore();
+
+    // compass directions around stage
+    const comp=[["前",cx,cy-s*0.5-26,C.blue],["後",cx,cy+s*0.5+30,C.red],
+                ["左",cx-s*0.5-22,cy+4,C.pink],["右",cx+s*0.5+22,cy+4,C.green]];
+    ctx.font="bold 13px ui-monospace,monospace"; ctx.textAlign="center";
+    comp.forEach(c=>{ctx.fillStyle = (c[0]===d.label && colorMatch(d,c[3]))?c[3]:"rgba(140,155,170,.45)";
+      ctx.fillText(c[0],c[1],c[2]);});
+    ctx.textAlign="left";
+
+    // active axis hint + arrow
+    ctx.strokeStyle=d.color; ctx.fillStyle=d.color; ctx.lineWidth=3;
+    let ex=cx,ey=cy, dxn=0,dyn=0;
+    if(d.axis==="x"){dxn=d.sign;} else {dyn=d.sign;}
+    const L=s*0.62;
+    ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(cx+dxn*L,cy+dyn*L); ctx.stroke();
+    const hx=cx+dxn*L, hy=cy+dyn*L;
+    ctx.beginPath();
+    ctx.moveTo(hx,hy);
+    ctx.lineTo(hx-dxn*10-dyn*6, hy-dyn*10-dxn*6);
+    ctx.lineTo(hx-dxn*10+dyn*6, hy-dyn*10+dxn*6);
+    ctx.closePath(); ctx.fill();
+
+    tag(ctx,"上面図",10,16);
+  }
+  function colorMatch(d,c){ return d.color===c; }
+
+  function tag(ctx,txt,x,y){
+    ctx.font="10px ui-monospace,monospace";
+    const w=ctx.measureText(txt).width+14;
+    ctx.fillStyle="rgba(255,255,255,.06)"; roundRect(ctx,x,y-12,w,18,5); ctx.fill();
+    ctx.fillStyle="#9fb0c2"; ctx.fillText(txt,x+7,y+1);
+  }
+
+  // ===================== waveform panel =====================
+  function drawWave(W,H,d){
+    const ctx=wctx;
+    ctx.clearRect(0,0,W,H);
+    const midY=H*0.52, amp=H*0.34, pad=14;
+    // zero line
+    ctx.strokeStyle="rgba(120,140,160,.2)"; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(pad,midY); ctx.lineTo(W-pad,midY); ctx.stroke();
+    ctx.fillStyle="#46535f"; ctx.font="9px ui-monospace,monospace";
+    ctx.fillText("印加電圧 V", pad, 12);
+    // draw ~3 cycles
+    const cycles=3, span=W-pad*2;
+    ctx.strokeStyle=d.color; ctx.lineWidth=2; ctx.beginPath();
+    for(let i=0;i<=span;i++){
+      const gp=i/span*cycles;
+      const p=gp-Math.floor(gp);
+      const v=voltage(p,d.sign);
+      const x=pad+i, y=midY-v*amp;
+      i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+    // playhead
+    const headG = state.cyclePhase; // show within first cycle window scrolling
+    const hx = pad + ((headG/cycles)*span);
+    ctx.strokeStyle="rgba(255,255,255,.5)"; ctx.lineWidth=1.2;
+    ctx.beginPath(); ctx.moveTo(hx,8); ctx.lineTo(hx,H-6); ctx.stroke();
+    // slip shading on current cycle
+    const sx=pad, sw=(FAST/cycles)*span;
+    ctx.fillStyle="rgba(240,160,32,.12)";
+    for(let c=0;c<cycles;c++){ ctx.fillRect(pad+(c/cycles)*span, 6, sw, H-12); }
+  }
+
+  // ===================== loop =====================
+  function frame(ts){
+    if(!state.last) state.last=ts;
+    let dt=(ts-state.last)/1000; state.last=ts;
+    if(dt>0.05) dt=0.05;
+    const d=DIR[state.dir];
+
+    if(state.playing){
+      const rate=BASE_RATE*state.speed;        // cycles/sec
+      const dphase=rate*dt;
+      const prev=state.cyclePhase;
+      state.cyclePhase=(prev+dphase)%1;
+      // accumulate travel only during slip stroke
+      // integrate over the step (handle wrap simply)
+      const within = Math.min(dphase, 1);
+      // fraction of this step that lay in [0,FAST)
+      let slipFrac;
+      const a=prev, b=prev+within;
+      const lo=0, hi=FAST;
+      const start=Math.max(a,lo), end=Math.min(b,hi);
+      slipFrac=Math.max(0,end-start);
+      if(b>1){ // wrapped: add slip portion of new cycle
+        const b2=b-1; slipFrac+=Math.max(0,Math.min(b2,FAST));
+      }
+      state.travel += (slipFrac/FAST) * d.step * 1.0;
+    }
+
+    // render
+    mctx.clearRect(0,0,mech._w,mech._h);
+    if(state.mode==="1dof") drawSide(mech._w,mech._h,d);
+    else drawTop(mech._w,mech._h,d);
+    drawWave(wave._w,wave._h,d);
+
+    // readouts
+    const slip=isSlip(state.cyclePhase);
+    document.getElementById("phaseTxt").textContent = slip?"滑り (大加速度)":"静止 (小加速度)";
+    document.getElementById("phaseDot").style.background = slip?C.amber:"#7e8c9a";
+    document.getElementById("freqTxt").textContent = state.mode==="1dof" ? "1共振型 LRA" : (d.drive+" / "+d.res);
+    document.getElementById("dirTxt").innerHTML =
+      "<span style='color:"+d.color+"'>"+d.label+"</span> · "+(state.travel*0.9).toFixed(1)+"u";
+
+    requestAnimationFrame(frame);
+  }
+
+  // ===================== UI =====================
+  function setMode(m){
+    state.mode=m; state.travel=0; state.cyclePhase=0;
+    document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.dataset.mode===m));
+    document.getElementById("dirs1").style.display = m==="1dof"?"grid":"none";
+    document.getElementById("dirs2").style.display = m==="2dof"?"grid":"none";
+    if(m==="1dof"){ setDir("L"); } else { setDir("F"); }
+    updateNote();
+  }
+  function setDir(key){
+    state.dir=key; state.travel=0; state.cyclePhase=0;
+    const grp = DIR[key].mode==="1dof" ? "dirs1":"dirs2";
+    document.querySelectorAll("#"+grp+" .dirbtn").forEach(b=>b.classList.toggle("on",b.dataset.dir===key));
+    // tint active button border with its color
+    const active=document.querySelector("#"+grp+" .dirbtn.on");
+    if(active) active.style.background="linear-gradient(180deg,"+DIR[key].color+"22,#141c26)";
+    document.querySelectorAll("#"+grp+" .dirbtn").forEach(b=>{
+      if(!b.classList.contains("on")) b.style.background="";
+    });
+    if(active) active.style.borderColor=DIR[key].color;
+    document.querySelectorAll("#"+grp+" .dirbtn").forEach(b=>{
+      if(!b.classList.contains("on")) b.style.borderColor="";
+    });
+    updateNote();
+  }
+  function updateNote(){
+    const n=document.getElementById("note");
+    if(state.mode==="1dof"){
+      n.innerHTML='<b>1自由度のしくみ。</b> 普通のLRAに非対称な電圧をかけると、中の磁石が「速い一振り」と「ゆっくり戻り」を繰り返します。'+
+        '加速度が大きい<span class="tag slip">滑り</span>の瞬間だけ慣性力が最大静止摩擦を上回って機体が一歩ずれ、'+
+        '加速度が小さい<span class="tag stick">静止</span>では床に踏みとどまる。これを繰り返して一方向へ。'+
+        '<b>波形の正負を反転</b>すると進む向きが反転します。';
+    } else {
+      n.innerHTML='<b>2自由度のしくみ。</b> ハプティックリアクタは直交する2つの共振周波数を持ちます。'+
+        '<span style="color:'+C.blue+'">94Hz</span>を入れると縦(前後)、'+
+        '<span style="color:'+C.pink+'">40Hz</span>を入れると横(左右)の軸が共振。'+
+        'さらに波形の正負で前/後・左/右が切り替わり、<b>単一のLRAで4方向</b>へ動きます。'+
+        '前後(94Hz)のほうが共振エネルギーが大きく、左右より速く進むのが軌跡にも表れています。';
+    }
+  }
+
+  document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>setMode(t.dataset.mode)));
+  document.querySelectorAll(".dirbtn").forEach(b=>b.addEventListener("click",()=>setDir(b.dataset.dir)));
+  document.getElementById("play").addEventListener("click",e=>{
+    state.playing=!state.playing;
+    e.target.textContent=state.playing?"⏸":"▶";
+    e.target.classList.toggle("paused",!state.playing);
+  });
+  document.getElementById("reset").addEventListener("click",()=>{state.travel=0;state.cyclePhase=0;});
+  document.getElementById("speed").addEventListener("input",e=>{state.speed=parseFloat(e.target.value);});
+
+  // init
+  function init(){ fitAll(); setMode("1dof"); requestAnimationFrame(frame); }
+  if(document.readyState==="complete"||document.readyState==="interactive") setTimeout(init,30);
+  else window.addEventListener("DOMContentLoaded",init);
+})();
+</script>
+</body>
+</html>
